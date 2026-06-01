@@ -28,6 +28,13 @@ return [
     // Verify TLS certificates. Set to false only for local dev with self-signed certs.
     'verify' => env('VAULT_VERIFY_TLS', true),
 
+    // Cache store used for Vault-derived data (the AppRole token and the app
+    // secret bundle below). IMPORTANT: pick a store that does NOT itself depend
+    // on a secret fetched from Vault — e.g. do not use "database" if your DB
+    // password lives in Vault, or you create a chicken-and-egg at boot. "file"
+    // is a safe default.
+    'cache_store' => env('VAULT_CACHE_STORE', 'file'),
+
     /*
     |--------------------------------------------------------------------------
     | Authentication
@@ -54,6 +61,48 @@ return [
             // shaved off the lease TTL before the token is treated as expired.
             'cache_key' => env('VAULT_TOKEN_CACHE_KEY', 'vault:approle:token'),
             'leeway' => (int) env('VAULT_TOKEN_LEEWAY', 10),
+        ],
+
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Application Secrets (config bootstrap)
+    |--------------------------------------------------------------------------
+    |
+    | When enabled, a bundle of secrets is read from Vault at boot and merged
+    | into Laravel's config, so .env only needs the Vault connection details.
+    | The bundle is cached (see cache_store above) for "cache_ttl" seconds to
+    | avoid hitting Vault on every request. Use `php artisan vault:config-push`
+    | to seed Vault from the current config and `vault:config-refresh` to force
+    | a re-fetch.
+    |
+    | "map" maps each key inside the Vault secret to a Laravel config key.
+    |
+    */
+
+    'config' => [
+
+        'enabled' => env('VAULT_CONFIG_ENABLED', false),
+
+        // KV path (relative to path_prefix) holding the app secret bundle.
+        'path' => env('VAULT_CONFIG_PATH', 'config'),
+
+        // Seconds to cache the fetched bundle. 0 = fetch on every boot.
+        'cache_ttl' => (int) env('VAULT_CONFIG_CACHE_TTL', 300),
+
+        'cache_key' => env('VAULT_CONFIG_CACHE_KEY', 'vault:config'),
+
+        // When true, a failure to load secrets aborts the boot instead of
+        // falling back to existing config/.env values.
+        'strict' => env('VAULT_CONFIG_STRICT', false),
+
+        // Vault secret key => Laravel config key. Extend this with whatever
+        // secrets your app needs (API keys, tokens, etc.).
+        'map' => [
+            'app_key' => 'app.key',
+            'db_password' => 'database.connections.mysql.password',
+            'mail_password' => 'mail.mailers.smtp.password',
         ],
 
     ],

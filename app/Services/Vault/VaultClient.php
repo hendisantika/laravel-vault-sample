@@ -48,7 +48,7 @@ class VaultClient
                 address: rtrim((string) config('vault.address'), '/'),
                 roleId: (string) config('vault.auth.approle.role_id'),
                 secretId: (string) config('vault.auth.approle.secret_id'),
-                cache: cache()->store(),
+                cache: cache()->store(config('vault.cache_store')),
                 mount: (string) config('vault.auth.approle.mount'),
                 cacheKey: (string) config('vault.auth.approle.cache_key'),
                 leeway: (int) config('vault.auth.approle.leeway'),
