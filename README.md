@@ -7,6 +7,14 @@
 <a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
 </p>
 
+## HashiCorp Vault Integration
+
+This sample app stores product secrets in [HashiCorp Vault](https://www.vaultproject.io)
+(KV v2) instead of the database, authenticating via the **AppRole** auth method.
+
+See [docs/vault-approle-setup.md](docs/vault-approle-setup.md) for a step-by-step
+guide to creating an AppRole and configuring the app.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
