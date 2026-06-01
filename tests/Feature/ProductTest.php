@@ -7,8 +7,16 @@ use Illuminate\Support\Facades\Http;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    // Default: every Vault call succeeds and reads back a known secret.
+    // Authenticate via AppRole (the default) with faked credentials.
+    config()->set('vault.auth.approle.role_id', 'test-role-id');
+    config()->set('vault.auth.approle.secret_id', 'test-secret-id');
+
+    // Default: AppRole login succeeds and every KV call succeeds, reading
+    // back a known secret.
     Http::fake([
+        '*/v1/auth/approle/login' => Http::response([
+            'auth' => ['client_token' => 'hvs.test-token', 'lease_duration' => 3600],
+        ], 200),
         '*/v1/secret/data/*' => Http::response(['data' => ['data' => ['secret' => 'sk_live_seeded']]], 200),
         '*/v1/secret/metadata/*' => Http::response('', 204),
     ]);
@@ -40,6 +48,7 @@ it('creates a product and stores its secret in Vault', function () {
     Http::assertSent(function ($request) use ($product) {
         return $request->method() === 'POST'
             && str_ends_with($request->url(), "/v1/secret/data/laravel-vault-sample/products/{$product->id}")
+            && $request->hasHeader('X-Vault-Token', 'hvs.test-token') // token issued by AppRole login
             && $request['data'] === ['secret' => 'sk_live_topsecret'];
     });
 });
@@ -71,6 +80,7 @@ it('updates a product and rewrites the secret in Vault', function () {
     $this->assertDatabaseHas('products', ['id' => $product->id, 'name' => 'New name']);
 
     Http::assertSent(fn ($request) => $request->method() === 'POST'
+        && str_contains($request->url(), '/v1/secret/data/')
         && $request['data'] === ['secret' => 'sk_live_rotated']);
 });
 
