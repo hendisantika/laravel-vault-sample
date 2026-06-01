@@ -4,18 +4,23 @@ namespace App\Services\Vault;
 
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
 /**
  * Thin client for HashiCorp Vault's KV v2 secrets engine.
+ *
+ * Authentication is delegated to a VaultAuthenticator (AppRole or static
+ * token); on a 403 the client re-authenticates once and retries, so an
+ * expired AppRole token is renewed transparently.
  *
  * @see https://developer.hashicorp.com/vault/api-docs/secret/kv/kv-v2
  */
 class VaultClient
 {
     public function __construct(
+        private VaultAuthenticator $auth,
         private string $address,
-        private string $token,
         private string $kvMount = 'secret',
         private string $pathPrefix = '',
         private float $timeout = 5.0,
@@ -25,13 +30,34 @@ class VaultClient
     public static function fromConfig(): self
     {
         return new self(
+            auth: self::authenticatorFromConfig(),
             address: rtrim((string) config('vault.address'), '/'),
-            token: (string) config('vault.token'),
             kvMount: (string) config('vault.kv_mount'),
             pathPrefix: (string) config('vault.path_prefix'),
             timeout: (float) config('vault.timeout'),
             verify: (bool) config('vault.verify'),
         );
+    }
+
+    private static function authenticatorFromConfig(): VaultAuthenticator
+    {
+        $method = (string) config('vault.auth.method', 'approle');
+
+        return match ($method) {
+            'approle' => new AppRoleAuthenticator(
+                address: rtrim((string) config('vault.address'), '/'),
+                roleId: (string) config('vault.auth.approle.role_id'),
+                secretId: (string) config('vault.auth.approle.secret_id'),
+                cache: cache()->store(),
+                mount: (string) config('vault.auth.approle.mount'),
+                cacheKey: (string) config('vault.auth.approle.cache_key'),
+                leeway: (int) config('vault.auth.approle.leeway'),
+                timeout: (float) config('vault.timeout'),
+                verify: (bool) config('vault.verify'),
+            ),
+            'token' => new TokenAuthenticator((string) config('vault.auth.token')),
+            default => throw new VaultException("Unsupported Vault auth method [{$method}]."),
+        };
     }
 
     /**
@@ -41,11 +67,8 @@ class VaultClient
      */
     public function writeSecret(string $path, array $data): void
     {
-        try {
-            $response = $this->request()->post($this->dataPath($path), ['data' => $data]);
-        } catch (ConnectionException $e) {
-            throw VaultException::connectionFailed('write', $path, $e);
-        }
+        $url = $this->dataPath($path);
+        $response = $this->send(fn (PendingRequest $req) => $req->post($url, ['data' => $data]), 'write', $path);
 
         if ($response->failed()) {
             throw VaultException::fromResponse('write', $path, $response);
@@ -59,11 +82,8 @@ class VaultClient
      */
     public function readSecret(string $path): ?array
     {
-        try {
-            $response = $this->request()->get($this->dataPath($path));
-        } catch (ConnectionException $e) {
-            throw VaultException::connectionFailed('read', $path, $e);
-        }
+        $url = $this->dataPath($path);
+        $response = $this->send(fn (PendingRequest $req) => $req->get($url), 'read', $path);
 
         if ($response->status() === 404) {
             return null;
@@ -81,11 +101,8 @@ class VaultClient
      */
     public function deleteSecret(string $path): void
     {
-        try {
-            $response = $this->request()->delete($this->metadataPath($path));
-        } catch (ConnectionException $e) {
-            throw VaultException::connectionFailed('delete', $path, $e);
-        }
+        $url = $this->metadataPath($path);
+        $response = $this->send(fn (PendingRequest $req) => $req->delete($url), 'delete', $path);
 
         // A missing secret is fine when deleting; anything else is an error.
         if ($response->failed() && $response->status() !== 404) {
@@ -93,11 +110,32 @@ class VaultClient
         }
     }
 
-    private function request(): PendingRequest
+    /**
+     * Dispatch a request with the current token, re-authenticating and retrying
+     * once if Vault rejects the token with a 403.
+     *
+     * @param  callable(PendingRequest): Response  $perform
+     */
+    private function send(callable $perform, string $operation, string $path): Response
+    {
+        try {
+            $response = $perform($this->request($this->auth->token()));
+
+            if ($response->status() === 403) {
+                $response = $perform($this->request($this->auth->refresh()));
+            }
+
+            return $response;
+        } catch (ConnectionException $e) {
+            throw VaultException::connectionFailed($operation, $path, $e);
+        }
+    }
+
+    private function request(string $token): PendingRequest
     {
         return Http::baseUrl($this->address.'/v1')
             ->timeout($this->timeout)
-            ->withHeaders(['X-Vault-Token' => $this->token])
+            ->withHeaders(['X-Vault-Token' => $token])
             ->withOptions(['verify' => $this->verify])
             ->acceptJson();
     }
