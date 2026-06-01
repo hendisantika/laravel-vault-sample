@@ -103,6 +103,18 @@ return [
             'app_key' => 'app.key',
             'db_password' => 'database.connections.mysql.password',
             'mail_password' => 'mail.mailers.smtp.password',
+
+            // Redis. Each Vault key maps to exactly one config key, so to fill
+            // every connection that shares the password, store the value under
+            // one key per connection you use:
+            // 'redis_password'       => 'database.redis.default.password',
+            // 'redis_cache_password' => 'database.redis.cache.password',
+
+            // AWS / S3 credentials:
+            // 'aws_access_key_id'     => 'filesystems.disks.s3.key',
+            // 'aws_secret_access_key' => 'filesystems.disks.s3.secret',
+            // 'aws_ses_key'           => 'services.ses.key',
+            // 'aws_ses_secret'        => 'services.ses.secret',
         ],
 
     ],

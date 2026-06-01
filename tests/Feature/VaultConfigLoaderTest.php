@@ -47,6 +47,34 @@ it('merges secrets from Vault into config', function () {
         ->and(config('mail.mailers.smtp.password'))->toBe('mail-pass');
 });
 
+it('maps redis and aws credentials to their config keys', function () {
+    config()->set('vault.config.map', [
+        'redis_password' => 'database.redis.default.password',
+        'redis_cache_password' => 'database.redis.cache.password',
+        'aws_access_key_id' => 'filesystems.disks.s3.key',
+        'aws_secret_access_key' => 'filesystems.disks.s3.secret',
+    ]);
+
+    Http::fake([
+        '*/v1/secret/data/laravel-vault-sample/config' => Http::response([
+            'data' => ['data' => [
+                'redis_password' => 'redis-secret',
+                'redis_cache_password' => 'redis-secret',
+                'aws_access_key_id' => 'AKIAEXAMPLE',
+                'aws_secret_access_key' => 'aws-secret',
+            ]],
+        ], 200),
+    ]);
+
+    $applied = makeLoader()->load();
+
+    expect($applied)->toBe(4)
+        ->and(config('database.redis.default.password'))->toBe('redis-secret')
+        ->and(config('database.redis.cache.password'))->toBe('redis-secret')
+        ->and(config('filesystems.disks.s3.key'))->toBe('AKIAEXAMPLE')
+        ->and(config('filesystems.disks.s3.secret'))->toBe('aws-secret');
+});
+
 it('only applies keys present in the bundle', function () {
     config()->set('database.connections.mysql.password', 'original');
 

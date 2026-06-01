@@ -67,12 +67,44 @@ Edit the `config.map` in `config/vault.php` — `'<vault key>' => '<config key>'
         'app_key' => 'app.key',
         'db_password' => 'database.connections.mysql.password',
         'mail_password' => 'mail.mailers.smtp.password',
-        // add your own, e.g.:
-        // 'postmark_token' => 'services.postmark.token',
-        // 'aws_secret'     => 'filesystems.disks.s3.secret',
+
+        // Redis — see the note below about shared passwords:
+        'redis_password' => 'database.redis.default.password',
+        'redis_cache_password' => 'database.redis.cache.password',
+
+        // AWS S3 (filesystem):
+        'aws_access_key_id' => 'filesystems.disks.s3.key',
+        'aws_secret_access_key' => 'filesystems.disks.s3.secret',
+
+        // AWS SES (mail), if used:
+        'aws_ses_key' => 'services.ses.key',
+        'aws_ses_secret' => 'services.ses.secret',
     ],
 ],
 ```
+
+The corresponding bundle in Vault would look like:
+
+```bash
+vault kv put secret/laravel-vault-sample/config \
+    app_key="base64:..." \
+    db_password="..." \
+    mail_password="..." \
+    redis_password="..." \
+    redis_cache_password="..." \
+    aws_access_key_id="AKIA..." \
+    aws_secret_access_key="..." \
+    aws_ses_key="AKIA..." \
+    aws_ses_secret="..."
+```
+
+> **One Vault key → one config key.** The map applies each Vault key to a single
+> config key. Laravel's `default` and `cache` Redis connections each read their
+> own `password`, and the S3 disk and SES mailer keep separate `key`/`secret`
+> pairs — so map (and store in Vault) a value per config path. If several
+> connections genuinely share one credential, store it under one key per path
+> (e.g. `redis_password` and `redis_cache_password` holding the same value), or
+> just map the connection(s) you actually use.
 
 ### 2. Make sure the AppRole policy can read this path
 
