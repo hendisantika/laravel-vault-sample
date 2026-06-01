@@ -12,8 +12,11 @@
 This sample app stores product secrets in [HashiCorp Vault](https://www.vaultproject.io)
 (KV v2) instead of the database, authenticating via the **AppRole** auth method.
 
-See [docs/vault-approle-setup.md](docs/vault-approle-setup.md) for a step-by-step
-guide to creating an AppRole and configuring the app.
+- [docs/vault-approle-setup.md](docs/vault-approle-setup.md) — step-by-step guide
+  to creating an AppRole and configuring the app.
+- [docs/vault-app-secrets.md](docs/vault-app-secrets.md) — store **all**
+  application secrets (APP_KEY, DB password, mail, API keys) in Vault, so `.env`
+  only holds the Vault connection.
 
 ## About Laravel
 
